@@ -31,6 +31,9 @@ def on_startup() -> None:
     db.init_db()
 
 
+db.init_db()
+
+
 def require_user(authorization: Optional[str] = Header(default=None)) -> Dict[str, Any]:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="Missing or invalid Bearer token")

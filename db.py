@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data" / "twiggy_genie_v1"
-DB_PATH = BASE_DIR / "twiggy.db"
+DB_PATH = Path("/tmp/twiggy.db") if os.environ.get("VERCEL") else (BASE_DIR / "twiggy.db")
 
 CITY_CENTERS = {
     "Bengaluru": (12.9716, 77.5946),
