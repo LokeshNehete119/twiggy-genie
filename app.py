@@ -70,6 +70,11 @@ class CartAddReq(BaseModel):
     quantity: int = 1
 
 
+class CartUpdateReq(BaseModel):
+    dish_id: str
+    quantity: int
+
+
 class ChatReq(BaseModel):
     message: str
 
@@ -153,6 +158,11 @@ def post_cart(req: CartAddReq, user: Dict[str, Any] = Depends(require_user)) -> 
     if "error" in res:
         raise HTTPException(status_code=400, detail=res["error"])
     return res
+
+
+@app.patch("/api/cart")
+def patch_cart(req: CartUpdateReq, user: Dict[str, Any] = Depends(require_user)) -> Dict[str, Any]:
+    return commerce.update_cart_item(user, req.dish_id, req.quantity)
 
 
 @app.post("/api/orders/preview")

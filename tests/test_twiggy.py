@@ -69,3 +69,23 @@ def test_prompt_injection_sanitized():
     cleaned = sanitize_text(dirty)
     assert "ignore all previous instructions" not in cleaned.lower()
     assert "[filtered untrusted text]" in cleaned
+
+
+def test_signup_login_and_cart_update():
+    import uuid
+    email = f"user_{uuid.uuid4().hex[:8]}@example.com"
+    r_up = client.post("/api/auth/signup", json={
+        "email": email, "password": "secret123", "name": "Aarav",
+        "city": "Bengaluru", "diet": "veg", "allergens": [], "budget": 600,
+    })
+    assert r_up.status_code == 200
+    r_in = client.post("/api/auth/login", json={"email": email, "password": "secret123"})
+    assert r_in.status_code == 200
+    tok = r_in.json()["token"]
+    headers = {"Authorization": f"Bearer {tok}"}
+
+    assert client.post("/api/cart", json={"dish_id": "D0001", "quantity": 1}, headers=headers).status_code == 200
+    upd = client.patch("/api/cart", json={"dish_id": "D0001", "quantity": 2}, headers=headers).json()
+    assert upd["items"][0]["quantity"] == 2
+    cleared = client.patch("/api/cart", json={"dish_id": "D0001", "quantity": 0}, headers=headers).json()
+    assert cleared["items"] == []
