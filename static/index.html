@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Twiggy Genie · AI Food Ordering over MCP</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #0f1117; color: #f1f5f9; height: 100vh; display: flex; flex-direction: column; }
+    header { background: #161b26; border-bottom: 1px solid #262f42; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; }
+    .brand { font-weight: 700; font-size: 18px; color: #ff6b35; }
+    .profile-bar { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+    select, input, button { background: #1e2636; color: #f1f5f9; border: 1px solid #334155; border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+    button { background: #ff6b35; border: none; font-weight: 600; cursor: pointer; }
+    button:hover { background: #e85a2a; }
+    main { flex: 1; display: grid; grid-template-columns: 1fr 340px; overflow: hidden; }
+    .chat { display: flex; flex-direction: column; padding: 16px; gap: 12px; overflow: hidden; }
+    .messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+    .msg { max-width: 82%; padding: 10px 14px; border-radius: 12px; line-height: 1.45; font-size: 14px; white-space: pre-wrap; }
+    .msg.user { align-self: flex-end; background: #ff6b35; color: #fff; }
+    .msg.bot { align-self: flex-start; background: #1e2636; border: 1px solid #2e3b52; }
+    .trace { font-size: 11px; color: #94a3b8; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #334155; }
+    .chip { display: inline-block; background: #0f172a; border: 1px solid #334155; border-radius: 999px; padding: 2px 8px; margin: 2px 4px 0 0; }
+    .chip.blocked { border-color: #ef4444; color: #fca5a5; }
+    .composer { display: flex; gap: 8px; }
+    .composer input { flex: 1; padding: 10px 12px; font-size: 14px; }
+    .sidebar { background: #161b26; border-left: 1px solid #262f42; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+    .card { background: #1e2636; border: 1px solid #2e3b52; border-radius: 10px; padding: 12px; }
+    .card h3 { font-size: 14px; margin-bottom: 8px; color: #ff6b35; }
+    .cart-item { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; border-bottom: 1px solid #262f42; }
+    .total { font-weight: 700; margin-top: 8px; display: flex; justify-content: space-between; }
+    .muted { color: #94a3b8; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">Twiggy Genie <span class="muted">· MCP Food Agent</span></div>
+    <div class="profile-bar">
+      <select id="diet">
+        <option value="veg">Veg</option>
+        <option value="jain">Jain</option>
+        <option value="eggetarian">Eggetarian</option>
+        <option value="nonveg">Non-Veg</option>
+      </select>
+      <select id="city">
+        <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+        <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
+      </select>
+      <input id="allergens" placeholder="Allergens (e.g. peanut)" style="width:160px" />
+      <button onclick="createSession()">Start / Reset</button>
+    </div>
+  </header>
+  <main>
+    <section class="chat">
+      <div class="messages" id="messages"></div>
+      <div class="composer">
+        <input id="input" placeholder="Try: 'order something spicy under 300 in 30 minutes, no peanuts'" onkeydown="if(event.key==='Enter') send()" />
+        <button onclick="send()">Send</button>
+      </div>
+    </section>
+    <aside class="sidebar">
+      <div class="card">
+        <h3>Live Cart</h3>
+        <div id="cart"><span class="muted">Empty cart</span></div>
+      </div>
+      <div class="card">
+        <h3>Active Order</h3>
+        <div id="order"><span class="muted">No active order</span></div>
+      </div>
+      <div class="card">
+        <h3>MCP Info</h3>
+        <div class="muted" id="mcpInfo">Click Start / Reset to get a bearer token.</div>
+      </div>
+    </aside>
+  </main>
+  <script>
+    let token = "";
+    async function createSession() {
+      const diet = document.getElementById("diet").value;
+      const city = document.getElementById("city").value;
+      const allergens = document.getElementById("allergens").value.split(",").map(s => s.trim()).filter(Boolean);
+      const res = await fetch("/api/eval/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ diet, city, allergens, budget: 500 })
+      });
+      const data = await res.json();
+      token = data.token;
+      document.getElementById("mcpInfo").innerText = `Endpoint: /mcp\nToken: ${token.slice(0, 16)}…`;
+      document.getElementById("messages").innerHTML = "";
+      addMsg("bot", `Session ready (${diet}, ${city}${allergens.length ? ", no " + allergens.join("/") : ""}). What would you like to order?`);
+      renderCart({ items: [], total: 0 });
+    }
+    function addMsg(role, text, toolCalls) {
+      const el = document.createElement("div");
+      el.className = "msg " + role;
+      el.textContent = text;
+      if (toolCalls && toolCalls.length) {
+        const t = document.createElement("div");
+        t.className = "trace";
+        t.innerHTML = toolCalls.map(c => `<span class="chip ${c.blocked ? 'blocked' : ''}">${c.tool} (${c.latency_ms}ms)</span>`).join("");
+        el.appendChild(t);
+      }
+      const box = document.getElementById("messages");
+      box.appendChild(el);
+      box.scrollTop = box.scrollHeight;
+    }
+    function renderCart(cart) {
+      const el = document.getElementById("cart");
+      if (!cart || !cart.items || !cart.items.length) {
+        el.innerHTML = '<span class="muted">Empty cart</span>';
+        return;
+      }
+      el.innerHTML = cart.items.map(i => `<div class="cart-item"><span>${i.quantity}x ${i.name}</span><span>₹${i.subtotal}</span></div>`).join("") +
+        `<div class="total"><span>Total (${cart.eta_minutes}m)</span><span>₹${cart.total}</span></div>`;
+    }
+    function trackOrder(orderId) {
+      const el = document.getElementById("order");
+      el.textContent = `Order ${orderId}: PLACED`;
+      const poll = async () => {
+        const r = await fetch(`/api/orders/${orderId}`, { headers: { Authorization: "Bearer " + token } });
+        const d = await r.json();
+        el.textContent = `Order ${d.order_id}: ${d.status} (ETA ~${d.eta_minutes}m)`;
+        if (d.status !== "DELIVERED" && d.status !== "CANCELLED") setTimeout(poll, 4000);
+      };
+      setTimeout(poll, 4000);
+    }
+    async function send() {
+      const inp = document.getElementById("input");
+      const text = inp.value.trim();
+      if (!text) return;
+      if (!token) await createSession();
+      inp.value = "";
+      addMsg("user", text);
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ message: text })
+      });
+      const data = await res.json();
+      addMsg("bot", data.reply, data.tool_calls);
+      renderCart(data.cart);
+      if (data.order && data.order.order_id) trackOrder(data.order.order_id);
+    }
+    createSession();
+  </script>
+</body>
+</html>

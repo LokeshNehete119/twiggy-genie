@@ -1,0 +1,10 @@
+{
+  "total_intents": 40,
+  "task_success_count": 40,
+  "task_success_rate": 100.0,
+  "constraint_violations": 0,
+  "avg_tool_calls": 3.6,
+  "avg_latency_ms": 24.11,
+  "total_cost_usd": 0.0,
+  "failures": []
+}
